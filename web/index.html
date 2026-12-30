@@ -1,0 +1,168 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10101c">
+<title>Loop Player Pro</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10101c;color:white;font-family:Arial,sans-serif;padding:20px}
+header{text-align:center;margin:25px 0}
+h1{color:#a58aff;font-size:30px}
+p{color:#aaa}
+.container{max-width:850px;margin:auto}
+.panel,.player{background:#202037;border:1px solid #373751;border-radius:16px;padding:18px;margin-bottom:16px}
+input[type=text]{width:100%;padding:14px;background:#303049;border:1px solid #555;color:white;border-radius:9px;margin:8px 0}
+button{border:0;border-radius:9px;padding:12px 16px;background:#8066ff;color:white;margin:4px;cursor:pointer}
+button.secondary{background:#44445b}
+button.danger{background:#a53c52}
+.actions{display:flex;flex-wrap:wrap;gap:5px}
+.media{width:100%;margin-top:12px;background:#090912;border-radius:10px}
+iframe{width:100%;aspect-ratio:16/9;border:0}
+.player h3{margin-top:0}
+.settings{display:flex;flex-wrap:wrap;gap:15px;align-items:center;margin-top:12px;color:#ccc}
+input[type=range]{width:100px}
+.status{font-size:13px;color:#a99aff;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<h1>∞ LOOP PLAYER PRO</h1>
+<p>Multiple players. Continuous playback.</p>
+</header>
+
+<section class="panel">
+<h3>Add media</h3>
+<input id="url" type="text" placeholder="Paste YouTube, MP3 or MP4 link">
+<button onclick="addPlayer()">+ Add Player</button>
+<div class="status" id="status">Ready for your media links.</div>
+</section>
+
+<section class="panel">
+<h3>Global controls</h3>
+<div class="actions">
+<button onclick="playAll()">▶ Play all</button>
+<button class="secondary" onclick="pauseAll()">Ⅱ Pause all</button>
+</div>
+<p>Each player also has independent controls.</p>
+</section>
+
+<main id="players"></main>
+</div>
+
+<script>
+let counter=0;
+const players=document.getElementById("players");
+
+function youtubeID(value){
+ try{
+  const u=new URL(value);
+  if(u.hostname.includes("youtu.be"))return u.pathname.slice(1).split("/")[0];
+  if(u.hostname.includes("youtube.com")){
+   if(u.pathname==="/watch")return u.searchParams.get("v");
+   const p=u.pathname.split("/").filter(Boolean);
+   if(["embed","shorts","live"].includes(p[0]))return p[1];
+  }
+ }catch(e){}
+ return null;
+}
+
+function addPlayer(){
+ const url=document.getElementById("url").value.trim();
+ if(!url){alert("Paste a link first");return}
+ let u;
+ try{u=new URL(url);if(!["https:","http:"].includes(u.protocol))throw 0}
+ catch(e){alert("Enter a valid URL");return}
+
+ const id=++counter;
+ const yt=youtubeID(url);
+ const path=u.pathname.toLowerCase();
+ const audio=/\.(mp3|wav|ogg|m4a|aac|flac)$/.test(path);
+ const type=yt?"youtube":audio?"audio":"video";
+
+ const card=document.createElement("section");
+ card.className="player";
+ card.dataset.id=id;
+ card.dataset.type=type;
+ card.innerHTML=`
+ <h3>Player ${id} · ${type.toUpperCase()}</h3>
+ <div class="media"></div>
+ <div class="actions">
+ <button data-action="play">▶ Play</button>
+ <button class="secondary" data-action="pause">Ⅱ Pause</button>
+ <button class="secondary" data-action="restart">↻ Restart</button>
+ <button class="danger" data-action="remove">Remove</button>
+ </div>
+ <div class="settings">
+ <label><input type="checkbox" checked data-loop> Repeat</label>
+ <label>Speed <select data-speed>
+ <option>0.5</option><option>0.75</option>
+ <option selected>1</option><option>1.25</option>
+ <option>1.5</option><option>2</option>
+ </select></label>
+ <label>Volume <input type="range" min="0" max="100" value="80" data-volume></label>
+ </div>
+ <div class="status">Loaded</div>`;
+
+ const area=card.querySelector(".media");
+ if(yt){
+  const frame=document.createElement("iframe");
+  frame.allow="autoplay; encrypted-media; picture-in-picture";
+  frame.allowFullscreen=true;
+  frame.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(yt)+"?enablejsapi=1&loop=1&playlist="+encodeURIComponent(yt);
+  area.appendChild(frame);
+ }else{
+  const media=document.createElement(type);
+  media.src=url;
+  media.controls=true;
+  media.loop=true;
+  media.preload="metadata";
+  media.volume=.8;
+  media.playsInline=true;
+  area.appendChild(media);
+  media.addEventListener("error",()=>card.querySelector(".status").textContent="Media unavailable or unsupported URL");
+ }
+ card.querySelector("[data-loop]").addEventListener("change",e=>{
+  const media=card.querySelector("audio,video");
+  if(media)media.loop=e.target.checked;
+  if(yt)card.querySelector(".status").textContent="YouTube loop is enabled in the embedded player";
+ });
+ card.querySelector("[data-speed]").addEventListener("change",e=>{
+  const media=card.querySelector("audio,video");
+  if(media)media.playbackRate=Number(e.target.value);
+ });
+ card.querySelector("[data-volume]").addEventListener("input",e=>{
+  const media=card.querySelector("audio,video");
+  if(media)media.volume=Number(e.target.value)/100;
+ });
+ card.querySelectorAll("button[data-action]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+   const action=btn.dataset.action;
+   const media=card.querySelector("audio,video");
+   if(action==="remove"){media?.pause();card.remove();return}
+   if(!media){
+    card.querySelector(".status").textContent="Use the embedded YouTube controls";
+    return;
+   }
+   if(action==="play")media.play().catch(()=>card.querySelector(".status").textContent="Playback blocked. Tap the player.");
+   if(action==="pause")media.pause();
+   if(action==="restart"){media.currentTime=0;media.play().catch(()=>{});}
+  });
+ });
+ players.prepend(card);
+ document.getElementById("url").value="";
+ document.getElementById("status").textContent="Player "+id+" added";
+}
+
+function playAll(){
+ document.querySelectorAll("#players video,#players audio").forEach(m=>m.play().catch(()=>{}));
+}
+function pauseAll(){
+ document.querySelectorAll("#players video,#players audio").forEach(m=>m.pause());
+}
+</script>
+</body>
+</html>
